@@ -19,9 +19,11 @@ empty message becomes the instruction alone.
 
 ## Usage
 
-- **Keyboard shortcut:** `ctrl+shift+b` cycles off → 2 sentences → 5 sentences →
+- **Keyboard shortcut:** `alt+l` cycles off → 2 sentences → 5 sentences →
   one paragraph → off. The binding is free in Pi's default keymap; rebind it in
-  `keybindings.json` if it collides with something in your terminal.
+  `keybindings.json` if it collides with something in your terminal. Pi's key
+  identifiers are a single modifier plus a single key, so a two-key chord cannot
+  be bound.
 - **Command:** `/response-length` reports the current setting, and
   `/response-length <value>` sets it directly. The argument completes against
   the four values above.

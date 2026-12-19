@@ -1,10 +1,10 @@
 /**
  * Response length — append a length instruction to each user message.
  *
- * The instruction is appended to the user's text by an `input` handler, so it
- * lands at the end of the user message itself: immediately before the model
- * answers, and after every skill and template expansion. The system prompt is
- * left alone.
+ * The instruction is injected by a `before_agent_start` handler as a hidden
+ * custom message (`display: false`). Pi stores it immediately after the user
+ * message and sends it to the model, so the instruction follows the prompt
+ * without showing up in the transcript. The system prompt is left alone.
  *
  * State is per-session. Every extension factory owns one `mode` value, and the
  * value is rebuilt from the active branch on `session_start` and `session_tree`,
@@ -14,16 +14,19 @@
  */
 
 import type {
+  BeforeAgentStartEvent,
   ExtensionAPI,
   ExtensionCommandContext,
   ExtensionContext,
-  InputEvent,
   SessionStartEvent,
   SessionTreeEvent,
 } from "@earendil-works/pi-coding-agent";
 
 /** Custom entry type used to record the setting in the session transcript. */
 const ENTRY_TYPE = "response-length";
+
+/** Custom message type for the injected, hidden instruction. */
+const MESSAGE_TYPE = "response-length-instruction";
 
 /** Footer status key; also namespaces the status line from other extensions. */
 const STATUS_KEY = "response-length";
@@ -48,14 +51,6 @@ const instructionFor = (id: ModeId): string | undefined =>
   MODES.find((mode) => mode.id === id)?.instruction;
 
 const labelFor = (id: ModeId): string => MODES.find((mode) => mode.id === id)?.label ?? id;
-
-/** Append the instruction to user text, leaving text and images untouched when off. */
-const applyInstruction = (text: string, mode: ModeId) => {
-  const instruction = instructionFor(mode);
-  if (!instruction) return text;
-  if (!text.trim()) return instruction;
-  return `${text}\n\n${instruction}`;
-};
 
 export default function (pi: ExtensionAPI) {
   let mode: ModeId = DEFAULT_MODE;
@@ -93,16 +88,25 @@ export default function (pi: ExtensionAPI) {
     reconstruct(ctx),
   );
 
-  // Appending here rather than in `before_agent_start` keeps the text attached to
-  // the user message: it survives in the transcript and reaches the model once.
-  pi.on("input", async (event: InputEvent) => {
-    const text = applyInstruction(event.text, mode);
-    if (text === event.text) return { action: "continue" };
-    return { action: "transform", text };
+  // Injected as a hidden custom message so it lands right after the user message
+  // for the model without being rendered in the transcript.
+  pi.on("before_agent_start", async (event: BeforeAgentStartEvent) => {
+    if (event.messageType !== "user") return;
+    const instruction = instructionFor(mode);
+    if (!instruction) return;
+    return {
+      message: {
+        customType: MESSAGE_TYPE,
+        content: instruction,
+        display: false,
+      },
+    };
   });
 
-  // Recommended binding: ctrl+shift+b ("bubble"). Free in Pi's defaults.
-  pi.registerShortcut("ctrl+shift+b", {
+  // alt+l: a single modifier and a single key, free in Pi's defaults and in the
+  // user's Emacs configuration. Pi's KeyId has no chord syntax, so a two-key
+  // chord is not expressible.
+  pi.registerShortcut("alt+l", {
     description: "Cycle response length",
     handler: async (ctx: ExtensionContext) => {
       const index = MODES.findIndex((candidate) => candidate.id === mode);
